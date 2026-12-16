@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Slick Keyboard</string>
+    <string name="ime_service_label">Slick Keyboard</string>
+    <string name="ime_subtype_korean">Korean (Slick Flick)</string>
+    <string name="toolbar_title_default">Slick Flick</string>
+    <string name="setup_screen_title">Slick Keyboard - Flick &amp; Voice</string>
+</resources>

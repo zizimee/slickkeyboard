@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">슬릭키보드</string>
+    <string name="ime_service_label">슬릭키보드</string>
+    <string name="ime_subtype_korean">한국어 (슬릭 플릭)</string>
+    <string name="toolbar_title_default">슬릭 플릭</string>
+    <string name="setup_screen_title">슬릭키보드 - 플릭 &amp; 바로 음성입력</string>
+</resources>
