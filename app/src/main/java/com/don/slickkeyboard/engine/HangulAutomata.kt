@@ -61,11 +61,13 @@ class HangulAutomata {
     private var cho = -1
     private var jung = -1
     private var jong = 0
+    private var standaloneJung = -1
 
     fun reset() {
         cho = -1
         jung = -1
         jong = 0
+        standaloneJung = -1
     }
 
     fun commitCharacter(ch: Char, ic: InputConnection?) {
@@ -74,6 +76,9 @@ class HangulAutomata {
         val jungIdx = JUNGSUNG.indexOf(ch)
 
         if (choIdx != -1) {
+            if (standaloneJung != -1) {
+                flush(ic)
+            }
             handleConsonant(ch, choIdx, ic)
         } else if (jungIdx != -1) {
             handleVowel(ch, jungIdx, ic)
@@ -117,7 +122,21 @@ class HangulAutomata {
 
     private fun handleVowel(ch: Char, jungIdx: Int, ic: InputConnection) {
         if (cho == -1) {
-            ic.commitText(ch.toString(), 1)
+            if (standaloneJung == -1) {
+                standaloneJung = jungIdx
+                ic.setComposingText(JUNGSUNG[standaloneJung].toString(), 1)
+            } else {
+                val prevStandalone = JUNGSUNG[standaloneJung]
+                val combined = DOUBLE_JUNGSUNG[prevStandalone to ch]
+                if (combined != null) {
+                    standaloneJung = JUNGSUNG.indexOf(combined)
+                    ic.setComposingText(JUNGSUNG[standaloneJung].toString(), 1)
+                } else {
+                    flush(ic)
+                    standaloneJung = jungIdx
+                    ic.setComposingText(JUNGSUNG[standaloneJung].toString(), 1)
+                }
+            }
         } else if (jung == -1) {
             jung = jungIdx
             updateComposing(ic)
@@ -129,7 +148,8 @@ class HangulAutomata {
                 updateComposing(ic)
             } else {
                 flush(ic)
-                ic.commitText(ch.toString(), 1)
+                standaloneJung = jungIdx
+                ic.setComposingText(JUNGSUNG[standaloneJung].toString(), 1)
             }
         } else {
             val currentJongChar = JONGSUNG[jong]
@@ -152,6 +172,18 @@ class HangulAutomata {
 
     fun backspace(ic: InputConnection?) {
         if (ic == null) return
+        if (standaloneJung != -1) {
+            val current = JUNGSUNG[standaloneJung]
+            val prev = SPLIT_JUNGSUNG[current]
+            if (prev != null) {
+                standaloneJung = JUNGSUNG.indexOf(prev)
+                ic.setComposingText(JUNGSUNG[standaloneJung].toString(), 1)
+            } else {
+                standaloneJung = -1
+                ic.setComposingText("", 1)
+            }
+            return
+        }
         if (cho == -1) {
             ic.deleteSurroundingText(1, 0)
             return
@@ -173,7 +205,13 @@ class HangulAutomata {
     }
 
     fun flush(ic: InputConnection?) {
-        if (ic == null || cho == -1) return
+        if (ic == null) return
+        if (standaloneJung != -1) {
+            ic.commitText(JUNGSUNG[standaloneJung].toString(), 1)
+            reset()
+            return
+        }
+        if (cho == -1) return
         val text = composeCurrent()
         ic.commitText(text, 1)
         reset()

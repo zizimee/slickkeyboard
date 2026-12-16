@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.don.slickkeyboard.data.KeyboardSettings
 import com.don.slickkeyboard.data.KeyboardSettingsRepository
 import com.don.slickkeyboard.ime.FlickVoiceImeService
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -150,6 +151,12 @@ fun SetupAndTestScreen() {
                 .fillMaxWidth()
                 .height(140.dp)
         )
+
+        Text(
+            text = "개인정보 보호 안내: 슬릭키보드는 키 입력 내용을 외부 서버로 수집·전송하지 않으며, 음성 인식 시에만 Android 표준 음성 서비스를 호출합니다.",
+            fontSize = 12.sp,
+            color = Color(0xFF8A909A)
+        )
     }
 }
 
@@ -176,7 +183,6 @@ fun KeyboardCustomizationCard() {
                 color = Color.White
             )
 
-            // 한손 모드 설정
             val oneHandedLabels = listOf("전체 폭", "왼손 모드", "오른손 모드")
             Text(
                 text = "자판 정렬: ${oneHandedLabels[settings.oneHandedMode]}",
@@ -193,9 +199,8 @@ fun KeyboardCustomizationCard() {
                 }
             }
 
-            // 자판 높이 배율
             Text(
-                text = "자판 높이 배율: ${String.format("%.2f", settings.heightScale)}x",
+                text = "자판 높이 배율: ${String.format(Locale.US, "%.2f", settings.heightScale)}x",
                 fontSize = 13.sp,
                 color = Color(0xFFD0D4DC)
             )
@@ -205,7 +210,6 @@ fun KeyboardCustomizationCard() {
                 valueRange = 0.85f..1.25f
             )
 
-            // 플릭 드래그 거리
             Text(
                 text = "플릭 드래그 거리: ${settings.flickThresholdDp.toInt()}dp (낮을수록 민감)",
                 fontSize = 13.sp,
@@ -217,7 +221,6 @@ fun KeyboardCustomizationCard() {
                 valueRange = 14f..34f
             )
 
-            // 진동 세기
             val hapticLabels = listOf("끔", "약하게", "보통", "강하게")
             Text(
                 text = "진동 세기: ${hapticLabels[settings.hapticStrength]}",
@@ -284,7 +287,6 @@ fun KeyboardCustomizationCard() {
                 }
             }
 
-            // 등록된 상용구 목록 및 개별 삭제 버튼
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 settings.quickPhrases.forEach { phrase ->
                     Row(

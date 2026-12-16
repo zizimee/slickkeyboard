@@ -11,10 +11,10 @@ val Context.keyboardDataStore: DataStore<Preferences> by preferencesDataStore(na
 
 data class KeyboardSettings(
     val heightScale: Float = 1.0f,
-    val flickThresholdDp: Float = 20f,
+    val flickThresholdDp: Float = 18f,
     val hapticStrength: Int = 2,
     val continuousVoice: Boolean = true,
-    val oneHandedMode: Int = 0, // 0: 전체, 1: 왼손, 2: 오른손
+    val oneHandedMode: Int = 0,
     val quickPhrases: List<String> = listOf(
         "안녕하세요, 확인 후 연락드리겠습니다.",
         "감사합니다!",

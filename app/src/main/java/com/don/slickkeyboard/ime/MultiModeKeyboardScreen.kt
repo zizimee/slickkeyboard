@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.don.slickkeyboard.R
 import com.don.slickkeyboard.data.KeyboardSettings
 import com.don.slickkeyboard.data.KeyboardSettingsRepository
@@ -42,15 +43,17 @@ import kotlinx.coroutines.launch
 @Composable
 fun MultiModeKeyboardScreen(
     sessionKey: Int,
+    forceStopVoiceSignal: Int,
     initialMode: KeyboardMode,
     imeActionLabel: String,
     canSwitchNextIme: Boolean,
+    onKeepScreenOnChanged: (Boolean) -> Unit,
     onSwitchNextIme: () -> Unit,
     onHangulCharFlicked: (Char) -> Unit,
     onDirectTextCommit: (String) -> Unit,
     onDeleteBeforeCursor: (Int) -> Unit,
     onFlushHangul: () -> Unit,
-    onBackspace: () -> Unit,
+    onBackspace: (isFastRepeat: Boolean) -> Unit,
     onSpace: () -> Unit,
     onMoveCursor: (Int) -> Unit,
     onActionEnter: () -> Unit
@@ -81,6 +84,11 @@ fun MultiModeKeyboardScreen(
     var partialPreview by remember { mutableStateOf("") }
     var lastSpokenLength by remember { mutableIntStateOf(0) }
 
+    // 음성 인식 중에는 화면 꺼짐 방지 활성화
+    LaunchedEffect(voiceState) {
+        onKeepScreenOnChanged(voiceState is ImeVoiceRecognizer.VoiceState.Listening)
+    }
+
     LaunchedEffect(lastSpokenLength) {
         if (lastSpokenLength > 0) {
             delay(6000L)
@@ -106,8 +114,17 @@ fun MultiModeKeyboardScreen(
         )
     }
 
+    LaunchedEffect(forceStopVoiceSignal) {
+        if (forceStopVoiceSignal > 0) {
+            voiceRecognizer.stopListening()
+        }
+    }
+
     DisposableEffect(Unit) {
-        onDispose { voiceRecognizer.stopListening() }
+        onDispose {
+            onKeepScreenOnChanged(false)
+            voiceRecognizer.stopListening()
+        }
     }
 
     fun triggerHaptic(multiplier: Int = 1) {
@@ -160,11 +177,12 @@ fun MultiModeKeyboardScreen(
                     bottom = 5.dp
                 )
         ) {
-            // 1. 상단 툴바: [이모지] [클립보드] [한손모드] [상태표시] [음성취소] [🎙 음성입력]
+            // 1. 상단 툴바
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(38.dp)
+                    .zIndex(1f)
                     .padding(bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -196,7 +214,6 @@ fun MultiModeKeyboardScreen(
                     )
                 }
 
-                // 세로 모드에서만 한손 모드 순환 토글 (전체 -> 왼손 -> 오른손)
                 if (!isLandscape) {
                     TextButton(
                         onClick = {
@@ -307,6 +324,7 @@ fun MultiModeKeyboardScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(mainAreaHeight)
+                    .zIndex(5f)
             ) {
                 when (currentMode) {
                     KeyboardMode.HANGUL_FLICK -> {
@@ -361,10 +379,10 @@ fun MultiModeKeyboardScreen(
                                     shiftState = ShiftState.OFF
                                 }
                             },
-                            onBackspace = {
+                            onBackspace = { isFastRepeat ->
                                 pauseVoiceIfListening()
                                 triggerHaptic()
-                                onBackspace()
+                                onBackspace(isFastRepeat)
                             }
                         )
                     }
@@ -383,10 +401,10 @@ fun MultiModeKeyboardScreen(
                                 lastSpokenLength = 0
                                 onDirectTextCommit(sym)
                             },
-                            onBackspace = {
+                            onBackspace = { isFastRepeat ->
                                 pauseVoiceIfListening()
                                 triggerHaptic()
-                                onBackspace()
+                                onBackspace(isFastRepeat)
                             }
                         )
                     }
@@ -418,10 +436,11 @@ fun MultiModeKeyboardScreen(
                 }
             }
 
-            // 3. 공통 하단 제어 바 (영문 모드일 때는 스페이스 좌우에 , 와 . 키 자동 배치)
+            // 3. 공통 하단 제어 바
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .zIndex(1f)
                     .padding(top = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -527,10 +546,10 @@ fun MultiModeKeyboardScreen(
                     modifier = Modifier
                         .weight(0.95f)
                         .height(bottomBarHeight),
-                    onBackspace = {
+                    onBackspace = { isFastRepeat ->
                         pauseVoiceIfListening()
                         triggerHaptic()
-                        onBackspace()
+                        onBackspace(isFastRepeat)
                     }
                 )
 
@@ -560,7 +579,8 @@ private fun SpaceTrackpadButton(
     onCursorStep: (Int) -> Unit
 ) {
     val density = LocalDensity.current
-    val stepThresholdPx = with(density) { 16.dp.toPx() }
+    // 1글자 단위 미세 이동 정확도를 위해 22.dp 간격 적용
+    val stepThresholdPx = with(density) { 22.dp.toPx() }
     var accumulatedDx by remember { mutableFloatStateOf(0f) }
     var isPressed by remember { mutableStateOf(false) }
 
@@ -623,16 +643,19 @@ private fun SpaceTrackpadButton(
 @Composable
 private fun RepeatableBackspaceButton(
     modifier: Modifier = Modifier,
-    onBackspace: () -> Unit
+    onBackspace: (isFastRepeat: Boolean) -> Unit
 ) {
     var isPressed by remember { mutableStateOf(false) }
 
     LaunchedEffect(isPressed) {
         if (isPressed) {
             delay(400L)
+            var repeatCount = 0
             while (isPressed) {
-                onBackspace()
-                delay(55L)
+                repeatCount++
+                // 5회 이상 길게 누르면 완성된 음절(글자) 단위로 고속 삭제
+                onBackspace(repeatCount >= 5)
+                delay(if (repeatCount >= 5) 45L else 60L)
             }
         }
     }
@@ -648,7 +671,7 @@ private fun RepeatableBackspaceButton(
                 detectTapGestures(
                     onPress = {
                         isPressed = true
-                        onBackspace()
+                        onBackspace(false)
                         tryAwaitRelease()
                         isPressed = false
                     }
@@ -670,7 +693,7 @@ private fun QwertySection(
     rowHeight: Dp,
     onToggleShift: () -> Unit,
     onKeyCommit: (String) -> Unit,
-    onBackspace: () -> Unit
+    onBackspace: (isFastRepeat: Boolean) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -752,7 +775,7 @@ private fun SymbolsSection(
     rowHeight: Dp,
     onTogglePage: () -> Unit,
     onSymbolClick: (String) -> Unit,
-    onBackspace: () -> Unit
+    onBackspace: (isFastRepeat: Boolean) -> Unit
 ) {
     val rows = if (page == 1) KeyboardLayouts.symbolRowsPage1 else KeyboardLayouts.symbolRowsPage2
 

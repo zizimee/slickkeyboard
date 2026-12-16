@@ -33,6 +33,8 @@ class FlickVoiceImeService : InputMethodService(), LifecycleOwner, SavedStateReg
     private var currentImeActionId by mutableIntStateOf(EditorInfo.IME_ACTION_NONE)
     private var currentImeActionLabel by mutableStateOf("↵")
     private var inputSessionKey by mutableIntStateOf(0)
+    private var forceStopVoiceSignal by mutableIntStateOf(0)
+    private var composeViewRef: ComposeView? = null
 
     override val lifecycle: Lifecycle get() = lifecycleRegistry
     override val savedStateRegistry: SavedStateRegistry get() = savedStateRegistryController.savedStateRegistry
@@ -60,6 +62,8 @@ class FlickVoiceImeService : InputMethodService(), LifecycleOwner, SavedStateReg
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         automata.flush(currentInputConnection)
+        forceStopVoiceSignal++
+        composeViewRef?.keepScreenOn = false
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
     }
 
@@ -79,6 +83,9 @@ class FlickVoiceImeService : InputMethodService(), LifecycleOwner, SavedStateReg
     }
 
     override fun onDestroy() {
+        forceStopVoiceSignal++
+        composeViewRef?.keepScreenOn = false
+        composeViewRef = null
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         super.onDestroy()
     }
@@ -88,13 +95,18 @@ class FlickVoiceImeService : InputMethodService(), LifecycleOwner, SavedStateReg
         decorView?.setViewTreeLifecycleOwner(this)
         decorView?.setViewTreeSavedStateRegistryOwner(this)
 
-        return ComposeView(this).apply {
-            setContent {
+        return ComposeView(this).also { view ->
+            composeViewRef = view
+            view.setContent {
                 MultiModeKeyboardScreen(
                     sessionKey = inputSessionKey,
+                    forceStopVoiceSignal = forceStopVoiceSignal,
                     initialMode = currentInitialMode,
                     imeActionLabel = currentImeActionLabel,
                     canSwitchNextIme = canOfferNextImeSwitch(),
+                    onKeepScreenOnChanged = { keepOn ->
+                        view.keepScreenOn = keepOn
+                    },
                     onSwitchNextIme = { switchToOtherKeyboard() },
                     onHangulCharFlicked = { char ->
                         automata.commitCharacter(char, currentInputConnection)
@@ -111,8 +123,13 @@ class FlickVoiceImeService : InputMethodService(), LifecycleOwner, SavedStateReg
                     onFlushHangul = {
                         automata.flush(currentInputConnection)
                     },
-                    onBackspace = {
-                        automata.backspace(currentInputConnection)
+                    onBackspace = { isFastRepeat ->
+                        if (isFastRepeat) {
+                            automata.flush(currentInputConnection)
+                            currentInputConnection?.deleteSurroundingText(1, 0)
+                        } else {
+                            automata.backspace(currentInputConnection)
+                        }
                     },
                     onSpace = {
                         automata.flush(currentInputConnection)

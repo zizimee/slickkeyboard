@@ -1,8 +1,15 @@
 package com.don.slickkeyboard.model
 
-enum class FlickDirection {
-    CENTER, UP, DOWN, LEFT, RIGHT,
-    UP_LEFT, UP_RIGHT, DOWN_LEFT, DOWN_RIGHT
+enum class FlickGesture {
+    CENTER,
+    UP,
+    DOWN,
+    LEFT,
+    RIGHT,
+    RIGHT_THEN_LEFT,
+    LEFT_THEN_RIGHT,
+    UP_THEN_DOWN,
+    DOWN_THEN_UP
 }
 
 data class KeySpec(
@@ -11,23 +18,22 @@ data class KeySpec(
     val down: Char? = null,
     val left: Char? = null,
     val right: Char? = null,
-    val upLeft: Char? = null,
-    val upRight: Char? = null,
-    val downLeft: Char? = null,
-    val downRight: Char? = null,
-    val isVowel: Boolean = false,
-    val centerLabel: String? = null
+    val rightThenLeft: Char? = null,
+    val leftThenRight: Char? = null,
+    val upThenDown: Char? = null,
+    val downThenUp: Char? = null,
+    val isVowel: Boolean = false
 ) {
-    fun resolve(dir: FlickDirection): Char = when (dir) {
-        FlickDirection.CENTER -> center
-        FlickDirection.UP -> up ?: center
-        FlickDirection.DOWN -> down ?: center
-        FlickDirection.LEFT -> left ?: center
-        FlickDirection.RIGHT -> right ?: center
-        FlickDirection.UP_LEFT -> upLeft ?: up ?: left ?: center
-        FlickDirection.UP_RIGHT -> upRight ?: up ?: right ?: center
-        FlickDirection.DOWN_LEFT -> downLeft ?: down ?: left ?: center
-        FlickDirection.DOWN_RIGHT -> downRight ?: down ?: right ?: center
+    fun resolve(gesture: FlickGesture): Char = when (gesture) {
+        FlickGesture.CENTER -> center
+        FlickGesture.UP -> up ?: center
+        FlickGesture.DOWN -> down ?: center
+        FlickGesture.LEFT -> left ?: center
+        FlickGesture.RIGHT -> right ?: center
+        FlickGesture.RIGHT_THEN_LEFT -> rightThenLeft ?: right ?: center
+        FlickGesture.LEFT_THEN_RIGHT -> leftThenRight ?: left ?: center
+        FlickGesture.UP_THEN_DOWN -> upThenDown ?: up ?: center
+        FlickGesture.DOWN_THEN_UP -> downThenUp ?: down ?: center
     }
 }
 
@@ -35,51 +41,35 @@ object DingulKeyMap {
     val rows: List<List<KeySpec>> = listOf(
         listOf(
             KeySpec(center = 'ㄱ', up = 'ㄲ', right = 'ㅋ', down = '1'),
-            KeySpec(center = 'ㄴ', down = '2', right = '-', left = '@'),
+            KeySpec(center = 'ㄴ', right = 'ㄹ', down = '2'),
             KeySpec(center = 'ㄷ', up = 'ㄸ', right = 'ㅌ', down = '3'),
             KeySpec(
-                center = 'ㅏ',
-                left = 'ㅓ',
-                right = 'ㅏ',
-                up = 'ㅑ',
-                upLeft = 'ㅕ',
-                upRight = 'ㅑ',
-                down = 'ㅐ',
-                downLeft = 'ㅔ',
-                isVowel = true,
-                centerLabel = "ㅓ·ㅏ"
-            )
-        ),
-        listOf(
-            KeySpec(center = 'ㄹ', down = '4', right = '/'),
-            KeySpec(center = 'ㅁ', down = '5', right = '!'),
-            KeySpec(center = 'ㅂ', up = 'ㅃ', right = 'ㅍ', down = '6'),
-            KeySpec(
-                center = 'ㅗ',
-                up = 'ㅗ',
-                down = 'ㅜ',
-                left = 'ㅛ',
-                right = 'ㅠ',
-                upRight = 'ㅘ',
-                downRight = 'ㅝ',
-                isVowel = true,
-                centerLabel = "ㅗ·ㅜ"
-            )
-        ),
-        listOf(
-            KeySpec(center = 'ㅅ', up = 'ㅆ', down = '7', left = ','),
-            KeySpec(center = 'ㅇ', right = 'ㅎ', down = '8', left = '.'),
-            KeySpec(center = 'ㅈ', up = 'ㅉ', right = 'ㅊ', down = '9', left = '0'),
-            KeySpec(
                 center = 'ㅣ',
-                left = 'ㅡ',
-                right = 'ㅣ',
-                up = 'ㅡ',
-                upRight = 'ㅢ',
-                down = '?',
-                isVowel = true,
-                centerLabel = "ㅡ·ㅣ"
+                right = 'ㅏ',
+                rightThenLeft = 'ㅑ',
+                left = 'ㅓ',
+                leftThenRight = 'ㅕ',
+                isVowel = true
             )
+        ),
+        listOf(
+            KeySpec(center = 'ㅁ', up = 'ㅆ', right = 'ㅅ', down = '4'),
+            KeySpec(center = 'ㅂ', up = 'ㅃ', right = 'ㅍ', down = '5'),
+            KeySpec(center = 'ㅇ', right = 'ㅎ', down = '6'),
+            KeySpec(
+                center = 'ㅡ',
+                up = 'ㅗ',
+                upThenDown = 'ㅛ',
+                down = 'ㅜ',
+                downThenUp = 'ㅠ',
+                isVowel = true
+            )
+        ),
+        listOf(
+            KeySpec(center = 'ㅈ', up = 'ㅉ', right = 'ㅊ', down = '7'),
+            KeySpec(center = '.', up = '?', right = '!', down = '8'),
+            KeySpec(center = ',', up = '~', right = '-', down = '9'),
+            KeySpec(center = '0', up = '@', left = '(', right = ')', down = '/')
         )
     )
 }
