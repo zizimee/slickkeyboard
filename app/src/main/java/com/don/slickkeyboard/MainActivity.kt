@@ -183,7 +183,6 @@ fun KeyboardCustomizationCard() {
                 color = Color.White
             )
 
-            // 초보자용 4방향 보조 문자 가이드 표시 여부
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()

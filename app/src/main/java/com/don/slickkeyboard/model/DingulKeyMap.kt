@@ -1,11 +1,15 @@
 package com.don.slickkeyboard.model
 
-enum class FlickDirection {
+enum class FlickGesture {
     CENTER,
     UP,
     DOWN,
     LEFT,
-    RIGHT
+    RIGHT,
+    RIGHT_THEN_LEFT,
+    LEFT_THEN_RIGHT,
+    UP_THEN_DOWN,
+    DOWN_THEN_UP
 }
 
 data class KeySpec(
@@ -15,59 +19,66 @@ data class KeySpec(
     val down: Char? = null,
     val left: Char? = null,
     val right: Char? = null,
-    val isVowel: Boolean = false
+    val rightThenLeft: Char? = null,
+    val leftThenRight: Char? = null,
+    val upThenDown: Char? = null,
+    val downThenUp: Char? = null,
+    val isVowel: Boolean = false,
+    val isBackspace: Boolean = false
 ) {
-    fun resolve(dir: FlickDirection): Char? = when (dir) {
-        FlickDirection.CENTER -> center
-        FlickDirection.UP -> up ?: center
-        FlickDirection.DOWN -> down ?: center
-        FlickDirection.LEFT -> left ?: center
-        FlickDirection.RIGHT -> right ?: center
+    fun resolve(gesture: FlickGesture): Char? = when (gesture) {
+        FlickGesture.CENTER -> center
+        FlickGesture.UP -> up ?: center
+        FlickGesture.DOWN -> down ?: center
+        FlickGesture.LEFT -> left ?: center
+        FlickGesture.RIGHT -> right ?: center
+        FlickGesture.RIGHT_THEN_LEFT -> rightThenLeft ?: right ?: center
+        FlickGesture.LEFT_THEN_RIGHT -> leftThenRight ?: left ?: center
+        FlickGesture.UP_THEN_DOWN -> upThenDown ?: up ?: center
+        FlickGesture.DOWN_THEN_UP -> downThenUp ?: down ?: center
     }
 }
 
 object DingulKeyMap {
-    /**
-     * 나무위키 '딩굴 키보드' 표준 3x4 (12키) 배열
-     * - 자음 8키: ㄱ, ㄴ, ㄹ, ㅁ, ㅅ, ㅇ, ㅈ, ㅎ
-     *   (↑ 된소리, ←/→ 거센소리 획추가, ↓ 일반 획추가, 빈칸 숫자/특문)
-     * - 모음 4키: ㅣ· / ¨ (중앙 탭 무입력) / ㅡㅣㅣ / ㅢ
-     */
     val rows: List<List<KeySpec>> = listOf(
-        // 1행: ㄱ | ㄴ | ㄹ | ㅣ· (↑ㅗ, ↓ㅜ, ←ㅓ, →ㅏ)
+        // 1행: ㄱ | ㄴ | ㅢ | ⌫
         listOf(
-            KeySpec(center = 'ㄱ', up = 'ㄲ', left = 'ㅋ', right = 'ㅋ', down = '1'),
-            KeySpec(center = 'ㄴ', up = 'ㄸ', right = 'ㅌ', down = 'ㄷ', left = '2'),
-            KeySpec(center = 'ㄹ', down = '3', left = '(', right = ')'),
+            KeySpec(center = 'ㄱ', up = 'ㄲ', left = 'ㅋ', right = 'ㅋ', down = '#'),
+            KeySpec(center = 'ㄴ', up = 'ㄸ', left = 'ㅌ', right = 'ㅌ', down = 'ㄷ'),
+            KeySpec(
+                center = 'ㅢ',
+                centerLabel = "ㅢ",
+                up = 'ㅚ',
+                down = 'ㅟ',
+                left = 'ㅝ',
+                right = 'ㅘ',
+                isVowel = true
+            ),
+            KeySpec(centerLabel = "⌫", isBackspace = true)
+        ),
+        // 2행: ㄹ | ㅁ | ㅣ· (왕복 플릭 ㅑ/ㅕ/ㅛ/ㅠ 지원) | ?
+        listOf(
+            KeySpec(center = 'ㄹ', left = '=', right = '='),
+            KeySpec(center = 'ㅁ', up = 'ㅃ', left = 'ㅍ', right = 'ㅍ', down = 'ㅂ'),
             KeySpec(
                 center = 'ㅣ',
                 centerLabel = "ㅣ·",
                 up = 'ㅗ',
+                upThenDown = 'ㅛ',
                 down = 'ㅜ',
+                downThenUp = 'ㅠ',
                 left = 'ㅓ',
+                leftThenRight = 'ㅕ',
                 right = 'ㅏ',
+                rightThenLeft = 'ㅑ',
                 isVowel = true
-            )
+            ),
+            KeySpec(center = '?', up = '+', down = '!')
         ),
-        // 2행: ㅁ | ㅅ | ㅇ | ¨ (↑ㅛ, ↓ㅠ, ←ㅕ, →ㅑ, 중앙 탭 무입력)
+        // 3행: ㅅ | ㅇ | ㅡㅣㅣ | .
         listOf(
-            KeySpec(center = 'ㅁ', up = 'ㅃ', right = 'ㅍ', down = 'ㅂ', left = '4'),
-            KeySpec(center = 'ㅅ', up = 'ㅆ', down = '5', left = ',', right = '!'),
-            KeySpec(center = 'ㅇ', down = '6', left = '.', right = '?'),
-            KeySpec(
-                center = null,
-                centerLabel = "¨",
-                up = 'ㅛ',
-                down = 'ㅠ',
-                left = 'ㅕ',
-                right = 'ㅑ',
-                isVowel = true
-            )
-        ),
-        // 3행: ㅈ | ㅎ | ㅡㅣㅣ (↑ㅙ, ↓ㅞ, ←ㅔ, →ㅐ) | ㅢ (↑ㅚ, ↓ㅟ, ←ㅝ, →ㅘ)
-        listOf(
-            KeySpec(center = 'ㅈ', up = 'ㅉ', right = 'ㅊ', down = '7', left = '~'),
-            KeySpec(center = 'ㅎ', down = '8', left = '0', right = '9'),
+            KeySpec(center = 'ㅅ', up = 'ㅆ', left = '1', right = '3', down = '2'),
+            KeySpec(center = 'ㅇ', up = '♥', left = '4', right = '6', down = '5'),
             KeySpec(
                 center = 'ㅡ',
                 centerLabel = "ㅡㅣㅣ",
@@ -77,15 +88,22 @@ object DingulKeyMap {
                 right = 'ㅐ',
                 isVowel = true
             ),
+            KeySpec(center = '.', down = ',')
+        ),
+        // 4행: ㅈ | ㅎ | ¨ (중앙 탭 무입력) | /
+        listOf(
+            KeySpec(center = 'ㅈ', up = 'ㅉ', left = 'ㅊ', right = 'ㅊ', down = '~'),
+            KeySpec(center = 'ㅎ', up = '0', left = '7', right = '9', down = '8'),
             KeySpec(
-                center = 'ㅢ',
-                centerLabel = "ㅢ",
-                up = 'ㅚ',
-                down = 'ㅟ',
-                left = 'ㅝ',
-                right = 'ㅘ',
+                center = null,
+                centerLabel = "¨",
+                up = 'ㅛ',
+                down = 'ㅠ',
+                left = 'ㅕ',
+                right = 'ㅑ',
                 isVowel = true
-            )
+            ),
+            KeySpec(center = '/', left = '@')
         )
     )
 }

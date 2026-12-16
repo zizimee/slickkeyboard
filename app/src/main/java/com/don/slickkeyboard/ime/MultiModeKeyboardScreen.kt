@@ -146,9 +146,10 @@ fun MultiModeKeyboardScreen(
     }
 
     val oneHanded = OneHandedMode.fromCode(settings.oneHandedMode)
-    val baseHeight = if (isLandscape) 132f else 182f
+    val baseHeight = if (isLandscape) 144f else 208f
     val mainAreaHeight = (baseHeight * settings.heightScale).dp
-    val rowKeyHeight = ((baseHeight * settings.heightScale - 10f) / 3f).dp
+    val dingulRowHeight = ((baseHeight * settings.heightScale - 12f) / 4f).dp
+    val threeRowHeight = ((baseHeight * settings.heightScale - 8f) / 3f).dp
     val bottomBarHeight = if (isLandscape) 38.dp else 44.dp
     val defaultToolbarTitle = stringResource(R.string.toolbar_title_default)
 
@@ -318,7 +319,7 @@ fun MultiModeKeyboardScreen(
                 }
             }
 
-            // 2. 메인 키 영역
+            // 2. 메인 키 영역 (4행 x 4열 딩굴 배열 + 왕복 플릭)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -327,31 +328,44 @@ fun MultiModeKeyboardScreen(
             ) {
                 when (currentMode) {
                     KeyboardMode.HANGUL_FLICK -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             DingulKeyMap.rows.forEach { rowSpecs ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     rowSpecs.forEach { spec ->
-                                        FlickKeyButton(
-                                            spec = spec,
-                                            thresholdDp = settings.flickThresholdDp,
-                                            showGuide = settings.showBeginnerGuide,
-                                            activeKeyId = activeFlickKeyId,
-                                            onKeyDown = { id ->
-                                                pauseVoiceIfListening()
-                                                activeFlickKeyId = id
-                                            },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(rowKeyHeight),
-                                            onTrigger = { char ->
-                                                triggerHaptic()
-                                                lastSpokenLength = 0
-                                                onHangulCharFlicked(char)
-                                            }
-                                        )
+                                        if (spec.isBackspace) {
+                                            RepeatableBackspaceButton(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(dingulRowHeight),
+                                                onBackspace = { isFastRepeat ->
+                                                    pauseVoiceIfListening()
+                                                    triggerHaptic()
+                                                    onBackspace(isFastRepeat)
+                                                }
+                                            )
+                                        } else {
+                                            FlickKeyButton(
+                                                spec = spec,
+                                                thresholdDp = settings.flickThresholdDp,
+                                                showGuide = settings.showBeginnerGuide,
+                                                activeKeyId = activeFlickKeyId,
+                                                onKeyDown = { id ->
+                                                    pauseVoiceIfListening()
+                                                    activeFlickKeyId = id
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(dingulRowHeight),
+                                                onTrigger = { char ->
+                                                    triggerHaptic()
+                                                    lastSpokenLength = 0
+                                                    onHangulCharFlicked(char)
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -361,7 +375,7 @@ fun MultiModeKeyboardScreen(
                     KeyboardMode.ENGLISH_QWERTY -> {
                         QwertySection(
                             shiftState = shiftState,
-                            rowHeight = rowKeyHeight,
+                            rowHeight = threeRowHeight,
                             onToggleShift = {
                                 triggerHaptic()
                                 shiftState = when (shiftState) {
@@ -390,7 +404,7 @@ fun MultiModeKeyboardScreen(
                     KeyboardMode.SYMBOLS -> {
                         SymbolsSection(
                             page = symbolPage,
-                            rowHeight = rowKeyHeight,
+                            rowHeight = threeRowHeight,
                             onTogglePage = {
                                 triggerHaptic()
                                 symbolPage = if (symbolPage == 1) 2 else 1
@@ -436,7 +450,7 @@ fun MultiModeKeyboardScreen(
                 }
             }
 
-            // 3. 공통 하단 제어 바
+            // 3. 최하단 공통 제어 바
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -445,7 +459,7 @@ fun MultiModeKeyboardScreen(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 ActionKeyButton(
-                    label = if (currentMode == KeyboardMode.SYMBOLS) "가/A" else "!#1",
+                    label = if (currentMode == KeyboardMode.SYMBOLS) "가/A" else "?123",
                     modifier = Modifier
                         .weight(0.95f)
                         .height(bottomBarHeight),
@@ -459,7 +473,7 @@ fun MultiModeKeyboardScreen(
                 ActionKeyButton(
                     label = if (currentMode == KeyboardMode.ENGLISH_QWERTY) "한글" else "영문",
                     modifier = Modifier
-                        .weight(0.95f)
+                        .weight(0.9f)
                         .height(bottomBarHeight),
                     containerColor = Color(0xFF323642),
                     onClick = {
@@ -476,7 +490,7 @@ fun MultiModeKeyboardScreen(
                     ActionKeyButton(
                         label = "🌐",
                         modifier = Modifier
-                            .weight(0.8f)
+                            .weight(0.75f)
                             .height(bottomBarHeight),
                         containerColor = Color(0xFF323642),
                         onClick = {
@@ -507,7 +521,7 @@ fun MultiModeKeyboardScreen(
                     modifier = Modifier
                         .weight(
                             when {
-                                currentMode == KeyboardMode.ENGLISH_QWERTY -> 1.6f
+                                currentMode == KeyboardMode.ENGLISH_QWERTY -> 1.7f
                                 canSwitchNextIme -> 2.1f
                                 else -> 2.6f
                             }
@@ -527,7 +541,21 @@ fun MultiModeKeyboardScreen(
                     }
                 )
 
-                if (currentMode == KeyboardMode.ENGLISH_QWERTY) {
+                if (currentMode == KeyboardMode.HANGUL_FLICK) {
+                    ActionKeyButton(
+                        label = "ㅋㅋㅋ",
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .height(bottomBarHeight),
+                        containerColor = Color(0xFF2D3039),
+                        onClick = {
+                            pauseVoiceIfListening()
+                            triggerHaptic()
+                            onFlushHangul()
+                            onDirectTextCommit("ㅋㅋㅋ")
+                        }
+                    )
+                } else if (currentMode == KeyboardMode.ENGLISH_QWERTY) {
                     ActionKeyButton(
                         label = ".",
                         modifier = Modifier
@@ -540,18 +568,18 @@ fun MultiModeKeyboardScreen(
                             onDirectTextCommit(".")
                         }
                     )
+                } else {
+                    RepeatableBackspaceButton(
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .height(bottomBarHeight),
+                        onBackspace = { isFastRepeat ->
+                            pauseVoiceIfListening()
+                            triggerHaptic()
+                            onBackspace(isFastRepeat)
+                        }
+                    )
                 }
-
-                RepeatableBackspaceButton(
-                    modifier = Modifier
-                        .weight(0.95f)
-                        .height(bottomBarHeight),
-                    onBackspace = { isFastRepeat ->
-                        pauseVoiceIfListening()
-                        triggerHaptic()
-                        onBackspace(isFastRepeat)
-                    }
-                )
 
                 val isSpecialAction = imeActionLabel != "↵"
                 ActionKeyButton(
@@ -695,7 +723,7 @@ private fun QwertySection(
 ) {
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -779,7 +807,7 @@ private fun SymbolsSection(
 
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         rows.take(2).forEach { row ->
             Row(
@@ -1007,7 +1035,7 @@ fun ActionKeyButton(
         Text(
             text = label,
             color = Color.White,
-            fontSize = 15.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold
         )
     }

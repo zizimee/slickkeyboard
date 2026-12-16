@@ -43,8 +43,6 @@ class HangulAutomata {
             ('ㅡ' to 'ㅣ') to 'ㅢ'
         )
 
-        // 딩굴 키보드에서는 ㅢ, ㅘ, ㅝ, ㅙ, ㅞ, ㅚ, ㅟ가 전용 방향키로 1회 입력되므로
-        // 백스페이스 시 1타로 바로 지워지도록 2타 조합(ㅐ/ㅒ/ㅔ/ㅖ)만 분해
         private val SPLIT_JUNGSUNG = mapOf(
             'ㅐ' to 'ㅏ',
             'ㅒ' to 'ㅑ',

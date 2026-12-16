@@ -17,7 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import com.don.slickkeyboard.model.FlickDirection
+import com.don.slickkeyboard.model.FlickGesture
 import com.don.slickkeyboard.model.KeySpec
 import kotlin.math.abs
 
@@ -33,21 +33,22 @@ fun FlickKeyButton(
 ) {
     val density = LocalDensity.current
     val thresholdPx = with(density) { thresholdDp.dp.toPx() }
+    val returnThresholdPx = with(density) { (thresholdDp * 0.55f).dp.toPx() }
 
-    var currentDir by remember { mutableStateOf(FlickDirection.CENTER) }
+    var currentGesture by remember { mutableStateOf(FlickGesture.CENTER) }
     var isPressed by remember { mutableStateOf(false) }
     var hasCommitted by remember { mutableStateOf(false) }
 
     LaunchedEffect(activeKeyId) {
         if (isPressed && activeKeyId != spec && !hasCommitted) {
             hasCommitted = true
-            spec.resolve(currentDir)?.let { onTrigger(it) }
+            spec.resolve(currentGesture)?.let { onTrigger(it) }
             isPressed = false
-            currentDir = FlickDirection.CENTER
+            currentGesture = FlickGesture.CENTER
         }
     }
 
-    val activeChar = spec.resolve(currentDir)
+    val activeChar = spec.resolve(currentGesture)
     val bgColor = when {
         isPressed -> Color(0xFF4A5568)
         spec.isVowel -> Color(0xFF283142)
@@ -65,23 +66,72 @@ fun FlickKeyButton(
                     val startPos = down.position
                     isPressed = true
                     hasCommitted = false
-                    currentDir = FlickDirection.CENTER
+                    currentGesture = FlickGesture.CENTER
                     onKeyDown(spec)
+
+                    var primaryDir: FlickGesture? = null
+                    var peakX = startPos.x
+                    var peakY = startPos.y
 
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (change.pressed) {
                             change.consume()
-                            val dx = change.position.x - startPos.x
-                            val dy = change.position.y - startPos.y
+                            val curX = change.position.x
+                            val curY = change.position.y
+                            val dx = curX - startPos.x
+                            val dy = curY - startPos.y
 
-                            currentDir = if (abs(dx) < thresholdPx && abs(dy) < thresholdPx) {
-                                FlickDirection.CENTER
-                            } else if (abs(dx) > abs(dy)) {
-                                if (dx > 0) FlickDirection.RIGHT else FlickDirection.LEFT
+                            if (primaryDir == null) {
+                                if (abs(dx) >= thresholdPx || abs(dy) >= thresholdPx) {
+                                    primaryDir = if (abs(dx) > abs(dy)) {
+                                        if (dx > 0) FlickGesture.RIGHT else FlickGesture.LEFT
+                                    } else {
+                                        if (dy > 0) FlickGesture.DOWN else FlickGesture.UP
+                                    }
+                                    peakX = curX
+                                    peakY = curY
+                                    currentGesture = primaryDir
+                                } else {
+                                    currentGesture = FlickGesture.CENTER
+                                }
                             } else {
-                                if (dy > 0) FlickDirection.DOWN else FlickDirection.UP
+                                when (primaryDir) {
+                                    FlickGesture.RIGHT -> {
+                                        if (curX > peakX) peakX = curX
+                                        currentGesture = if (peakX - curX >= returnThresholdPx && spec.rightThenLeft != null) {
+                                            FlickGesture.RIGHT_THEN_LEFT
+                                        } else {
+                                            FlickGesture.RIGHT
+                                        }
+                                    }
+                                    FlickGesture.LEFT -> {
+                                        if (curX < peakX) peakX = curX
+                                        currentGesture = if (curX - peakX >= returnThresholdPx && spec.leftThenRight != null) {
+                                            FlickGesture.LEFT_THEN_RIGHT
+                                        } else {
+                                            FlickGesture.LEFT
+                                        }
+                                    }
+                                    FlickGesture.UP -> {
+                                        if (curY < peakY) peakY = curY
+                                        currentGesture = if (curY - peakY >= returnThresholdPx && spec.upThenDown != null) {
+                                            FlickGesture.UP_THEN_DOWN
+                                        } else {
+                                            FlickGesture.UP
+                                        }
+                                    }
+                                    FlickGesture.DOWN -> {
+                                        if (curY > peakY) peakY = curY
+                                        currentGesture = if (peakY - curY >= returnThresholdPx && spec.downThenUp != null) {
+                                            FlickGesture.DOWN_THEN_UP
+                                        } else {
+                                            FlickGesture.DOWN
+                                        }
+                                    }
+                                    else -> {}
+                                }
                             }
                         } else {
                             change.consume()
@@ -91,15 +141,14 @@ fun FlickKeyButton(
 
                     if (!hasCommitted) {
                         hasCommitted = true
-                        spec.resolve(currentDir)?.let { onTrigger(it) }
+                        spec.resolve(currentGesture)?.let { onTrigger(it) }
                     }
                     isPressed = false
-                    currentDir = FlickDirection.CENTER
+                    currentGesture = FlickGesture.CENTER
                 }
             }
-            .padding(4.dp)
+            .padding(3.dp)
     ) {
-        // IME 상단 경계(38dp+6dp) 내부에 온전히 들어오도록 -34dp 오프셋 적용
         if (isPressed && activeChar != null) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -119,37 +168,40 @@ fun FlickKeyButton(
             }
         }
 
-        // 초보자 가이드 모드일 때 상하좌우 보조 문자 표시 (누르는 중에는 해당 방향 하이라이트)
         if (showGuide || isPressed) {
             spec.up?.let {
                 Text(
                     text = it.toString(),
-                    color = if (isPressed && currentDir == FlickDirection.UP) Color.Yellow else Color(0xFF90CAF9),
-                    fontSize = 10.sp,
+                    color = if (isPressed && (currentGesture == FlickGesture.UP || currentGesture == FlickGesture.UP_THEN_DOWN))
+                        Color.Yellow else Color(0xFF90CAF9),
+                    fontSize = 9.sp,
                     modifier = Modifier.align(Alignment.TopCenter)
                 )
             }
             spec.left?.let {
                 Text(
                     text = it.toString(),
-                    color = if (isPressed && currentDir == FlickDirection.LEFT) Color.Yellow else Color(0xFF90CAF9),
-                    fontSize = 10.sp,
+                    color = if (isPressed && (currentGesture == FlickGesture.LEFT || currentGesture == FlickGesture.LEFT_THEN_RIGHT))
+                        Color.Yellow else Color(0xFF90CAF9),
+                    fontSize = 9.sp,
                     modifier = Modifier.align(Alignment.CenterStart)
                 )
             }
             spec.right?.let {
                 Text(
                     text = it.toString(),
-                    color = if (isPressed && currentDir == FlickDirection.RIGHT) Color.Yellow else Color(0xFF90CAF9),
-                    fontSize = 10.sp,
+                    color = if (isPressed && (currentGesture == FlickGesture.RIGHT || currentGesture == FlickGesture.RIGHT_THEN_LEFT))
+                        Color.Yellow else Color(0xFF90CAF9),
+                    fontSize = 9.sp,
                     modifier = Modifier.align(Alignment.CenterEnd)
                 )
             }
             spec.down?.let {
                 Text(
                     text = it.toString(),
-                    color = if (isPressed && currentDir == FlickDirection.DOWN) Color.Yellow else Color(0xFF90CAF9),
-                    fontSize = 10.sp,
+                    color = if (isPressed && (currentGesture == FlickGesture.DOWN || currentGesture == FlickGesture.DOWN_THEN_UP))
+                        Color.Yellow else Color(0xFF90CAF9),
+                    fontSize = 9.sp,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
@@ -159,7 +211,7 @@ fun FlickKeyButton(
         Text(
             text = mainText,
             color = Color.White,
-            fontSize = if (mainText.length >= 3) 14.sp else 19.sp,
+            fontSize = if (mainText.length >= 3) 13.sp else 17.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.Center)
         )
