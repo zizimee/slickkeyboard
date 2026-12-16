@@ -27,10 +27,36 @@ class HangulAutomata {
 
         private val SPLIT_JONGSUNG = DOUBLE_JONGSUNG.entries.associate { (k, v) -> v to k }
 
+        // 딩굴 표준 모음 연속 입력 결합 규칙 (ㅣ 추가 시 ㅐ/ㅔ/ㅒ/ㅖ/ㅙ/ㅞ/ㅚ/ㅟ/ㅢ 자동 변환)
         private val DOUBLE_JUNGSUNG = mapOf(
-            ('ㅗ' to 'ㅏ') to 'ㅘ', ('ㅗ' to 'ㅐ') to 'ㅙ', ('ㅗ' to 'ㅣ') to 'ㅚ',
-            ('ㅜ' to 'ㅓ') to 'ㅝ', ('ㅜ' to 'ㅔ') to 'ㅞ', ('ㅜ' to 'ㅣ') to 'ㅟ',
+            ('ㅏ' to 'ㅣ') to 'ㅐ',
+            ('ㅑ' to 'ㅣ') to 'ㅒ',
+            ('ㅓ' to 'ㅣ') to 'ㅔ',
+            ('ㅕ' to 'ㅣ') to 'ㅖ',
+            ('ㅗ' to 'ㅏ') to 'ㅘ',
+            ('ㅗ' to 'ㅐ') to 'ㅙ',
+            ('ㅘ' to 'ㅣ') to 'ㅙ',
+            ('ㅗ' to 'ㅣ') to 'ㅚ',
+            ('ㅜ' to 'ㅓ') to 'ㅝ',
+            ('ㅜ' to 'ㅔ') to 'ㅞ',
+            ('ㅝ' to 'ㅣ') to 'ㅞ',
+            ('ㅜ' to 'ㅣ') to 'ㅟ',
             ('ㅡ' to 'ㅣ') to 'ㅢ'
+        )
+
+        // 백스페이스 시 복모음 분해 규칙
+        private val SPLIT_JUNGSUNG = mapOf(
+            'ㅐ' to 'ㅏ',
+            'ㅒ' to 'ㅑ',
+            'ㅔ' to 'ㅓ',
+            'ㅖ' to 'ㅕ',
+            'ㅘ' to 'ㅗ',
+            'ㅙ' to 'ㅘ',
+            'ㅚ' to 'ㅗ',
+            'ㅝ' to 'ㅜ',
+            'ㅞ' to 'ㅝ',
+            'ㅟ' to 'ㅜ',
+            'ㅢ' to 'ㅡ'
         )
     }
 
@@ -138,7 +164,9 @@ class HangulAutomata {
             jong = if (split != null) JONGSUNG.indexOf(split.first) else 0
             updateComposing(ic)
         } else if (jung != -1) {
-            jung = -1
+            val currentJung = JUNGSUNG[jung]
+            val prevJung = SPLIT_JUNGSUNG[currentJung]
+            jung = if (prevJung != null) JUNGSUNG.indexOf(prevJung) else -1
             updateComposing(ic)
         } else {
             cho = -1
