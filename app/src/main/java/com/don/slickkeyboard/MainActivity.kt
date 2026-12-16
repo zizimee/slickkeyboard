@@ -183,6 +183,25 @@ fun KeyboardCustomizationCard() {
                 color = Color.White
             )
 
+            // 초보자용 4방향 보조 문자 가이드 표시 여부
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "초보자 가이드 (키 상하좌우 글자 표시)",
+                    fontSize = 13.sp,
+                    color = Color(0xFFD0D4DC),
+                    modifier = Modifier.weight(1f)
+                )
+                Switch(
+                    checked = settings.showBeginnerGuide,
+                    onCheckedChange = { enabled ->
+                        scope.launch { repo.updateShowBeginnerGuide(enabled) }
+                    }
+                )
+            }
+
             val oneHandedLabels = listOf("전체 폭", "왼손 모드", "오른손 모드")
             Text(
                 text = "자판 정렬: ${oneHandedLabels[settings.oneHandedMode]}",

@@ -84,7 +84,6 @@ fun MultiModeKeyboardScreen(
     var partialPreview by remember { mutableStateOf("") }
     var lastSpokenLength by remember { mutableIntStateOf(0) }
 
-    // 음성 인식 중에는 화면 꺼짐 방지 활성화
     LaunchedEffect(voiceState) {
         onKeepScreenOnChanged(voiceState is ImeVoiceRecognizer.VoiceState.Listening)
     }
@@ -338,6 +337,7 @@ fun MultiModeKeyboardScreen(
                                         FlickKeyButton(
                                             spec = spec,
                                             thresholdDp = settings.flickThresholdDp,
+                                            showGuide = settings.showBeginnerGuide,
                                             activeKeyId = activeFlickKeyId,
                                             onKeyDown = { id ->
                                                 pauseVoiceIfListening()
@@ -579,7 +579,6 @@ private fun SpaceTrackpadButton(
     onCursorStep: (Int) -> Unit
 ) {
     val density = LocalDensity.current
-    // 1글자 단위 미세 이동 정확도를 위해 22.dp 간격 적용
     val stepThresholdPx = with(density) { 22.dp.toPx() }
     var accumulatedDx by remember { mutableFloatStateOf(0f) }
     var isPressed by remember { mutableStateOf(false) }
@@ -653,7 +652,6 @@ private fun RepeatableBackspaceButton(
             var repeatCount = 0
             while (isPressed) {
                 repeatCount++
-                // 5회 이상 길게 누르면 완성된 음절(글자) 단위로 고속 삭제
                 onBackspace(repeatCount >= 5)
                 delay(if (repeatCount >= 5) 45L else 60L)
             }

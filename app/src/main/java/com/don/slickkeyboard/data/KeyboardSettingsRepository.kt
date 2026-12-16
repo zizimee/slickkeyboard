@@ -14,6 +14,7 @@ data class KeyboardSettings(
     val flickThresholdDp: Float = 18f,
     val hapticStrength: Int = 2,
     val continuousVoice: Boolean = true,
+    val showBeginnerGuide: Boolean = true,
     val oneHandedMode: Int = 0,
     val quickPhrases: List<String> = listOf(
         "안녕하세요, 확인 후 연락드리겠습니다.",
@@ -29,6 +30,7 @@ class KeyboardSettingsRepository(private val context: Context) {
         private val KEY_FLICK_THRESHOLD = floatPreferencesKey("flick_threshold_dp")
         private val KEY_HAPTIC_STRENGTH = intPreferencesKey("haptic_strength")
         private val KEY_CONTINUOUS_VOICE = booleanPreferencesKey("continuous_voice")
+        private val KEY_SHOW_BEGINNER_GUIDE = booleanPreferencesKey("show_beginner_guide")
         private val KEY_ONE_HANDED_MODE = intPreferencesKey("one_handed_mode")
         private val KEY_QUICK_PHRASES = stringPreferencesKey("quick_phrases_joined")
         private const val DELIMITER = "|||"
@@ -48,6 +50,7 @@ class KeyboardSettingsRepository(private val context: Context) {
             flickThresholdDp = prefs[KEY_FLICK_THRESHOLD] ?: default.flickThresholdDp,
             hapticStrength = prefs[KEY_HAPTIC_STRENGTH] ?: default.hapticStrength,
             continuousVoice = prefs[KEY_CONTINUOUS_VOICE] ?: default.continuousVoice,
+            showBeginnerGuide = prefs[KEY_SHOW_BEGINNER_GUIDE] ?: default.showBeginnerGuide,
             oneHandedMode = prefs[KEY_ONE_HANDED_MODE] ?: default.oneHandedMode,
             quickPhrases = phrases
         )
@@ -67,6 +70,10 @@ class KeyboardSettingsRepository(private val context: Context) {
 
     suspend fun updateContinuousVoice(enabled: Boolean) {
         context.keyboardDataStore.edit { it[KEY_CONTINUOUS_VOICE] = enabled }
+    }
+
+    suspend fun updateShowBeginnerGuide(enabled: Boolean) {
+        context.keyboardDataStore.edit { it[KEY_SHOW_BEGINNER_GUIDE] = enabled }
     }
 
     suspend fun updateOneHandedMode(modeCode: Int) {

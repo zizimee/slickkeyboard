@@ -27,14 +27,16 @@ class ImeVoiceRecognizer(
     private val mainHandler = Handler(Looper.getMainLooper())
 
     fun startListening(continuous: Boolean = false) {
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            onStateChanged(VoiceState.Error("이 기기에서 음성 인식을 사용할 수 없습니다."))
-            return
-        }
+        mainHandler.post {
+            if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+                onStateChanged(VoiceState.Error("이 기기에서 음성 인식을 사용할 수 없습니다."))
+                return@post
+            }
 
-        isContinuousMode = continuous
-        userRequestedStop = false
-        internalStart()
+            isContinuousMode = continuous
+            userRequestedStop = false
+            internalStart()
+        }
     }
 
     private fun internalStart() {
@@ -113,8 +115,15 @@ class ImeVoiceRecognizer(
         userRequestedStop = true
         isContinuousMode = false
         mainHandler.removeCallbacksAndMessages(null)
-        releaseRecognizer()
-        onStateChanged(VoiceState.Idle)
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            releaseRecognizer()
+            onStateChanged(VoiceState.Idle)
+        } else {
+            mainHandler.post {
+                releaseRecognizer()
+                onStateChanged(VoiceState.Idle)
+            }
+        }
     }
 
     private fun releaseRecognizer() {
