@@ -11,9 +11,10 @@ val Context.keyboardDataStore: DataStore<Preferences> by preferencesDataStore(na
 
 data class KeyboardSettings(
     val heightScale: Float = 1.0f,
-    val flickThresholdDp: Float = 22f,
+    val flickThresholdDp: Float = 20f,
     val hapticStrength: Int = 2,
     val continuousVoice: Boolean = true,
+    val oneHandedMode: Int = 0, // 0: 전체, 1: 왼손, 2: 오른손
     val quickPhrases: List<String> = listOf(
         "안녕하세요, 확인 후 연락드리겠습니다.",
         "감사합니다!",
@@ -28,6 +29,7 @@ class KeyboardSettingsRepository(private val context: Context) {
         private val KEY_FLICK_THRESHOLD = floatPreferencesKey("flick_threshold_dp")
         private val KEY_HAPTIC_STRENGTH = intPreferencesKey("haptic_strength")
         private val KEY_CONTINUOUS_VOICE = booleanPreferencesKey("continuous_voice")
+        private val KEY_ONE_HANDED_MODE = intPreferencesKey("one_handed_mode")
         private val KEY_QUICK_PHRASES = stringPreferencesKey("quick_phrases_joined")
         private const val DELIMITER = "|||"
     }
@@ -35,7 +37,7 @@ class KeyboardSettingsRepository(private val context: Context) {
     val settingsFlow: Flow<KeyboardSettings> = context.keyboardDataStore.data.map { prefs ->
         val default = KeyboardSettings()
         val rawPhrases = prefs[KEY_QUICK_PHRASES]
-        val phrases = if (rawPhrases.isNullOrBlank()) {
+        val phrases = if (rawPhrases == null) {
             default.quickPhrases
         } else {
             rawPhrases.split(DELIMITER).filter { it.isNotBlank() }
@@ -46,6 +48,7 @@ class KeyboardSettingsRepository(private val context: Context) {
             flickThresholdDp = prefs[KEY_FLICK_THRESHOLD] ?: default.flickThresholdDp,
             hapticStrength = prefs[KEY_HAPTIC_STRENGTH] ?: default.hapticStrength,
             continuousVoice = prefs[KEY_CONTINUOUS_VOICE] ?: default.continuousVoice,
+            oneHandedMode = prefs[KEY_ONE_HANDED_MODE] ?: default.oneHandedMode,
             quickPhrases = phrases
         )
     }
@@ -66,6 +69,10 @@ class KeyboardSettingsRepository(private val context: Context) {
         context.keyboardDataStore.edit { it[KEY_CONTINUOUS_VOICE] = enabled }
     }
 
+    suspend fun updateOneHandedMode(modeCode: Int) {
+        context.keyboardDataStore.edit { it[KEY_ONE_HANDED_MODE] = modeCode.coerceIn(0, 2) }
+    }
+
     suspend fun addQuickPhrase(phrase: String) {
         val trimmed = phrase.trim()
         if (trimmed.isEmpty()) return
@@ -73,6 +80,15 @@ class KeyboardSettingsRepository(private val context: Context) {
             val current = prefs[KEY_QUICK_PHRASES]?.split(DELIMITER)?.filter { it.isNotBlank() }
                 ?: KeyboardSettings().quickPhrases
             val updated = (listOf(trimmed) + current).distinct().take(12)
+            prefs[KEY_QUICK_PHRASES] = updated.joinToString(DELIMITER)
+        }
+    }
+
+    suspend fun removeQuickPhrase(phrase: String) {
+        context.keyboardDataStore.edit { prefs ->
+            val current = prefs[KEY_QUICK_PHRASES]?.split(DELIMITER)?.filter { it.isNotBlank() }
+                ?: KeyboardSettings().quickPhrases
+            val updated = current.filterNot { it == phrase }
             prefs[KEY_QUICK_PHRASES] = updated.joinToString(DELIMITER)
         }
     }

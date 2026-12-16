@@ -12,8 +12,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -102,7 +105,7 @@ fun SetupAndTestScreen() {
         SetupStepCard(
             stepNumber = "1",
             title = "마이크 권한 허용 (음성 입력용)",
-            description = "키보드 상단 '음성입력' 버튼으로 바로 받아쓰기 위해 필요합니다.",
+            description = "키보드 상단 '음성' 버튼으로 바로 받아쓰기 위해 필요합니다.",
             isDone = hasMicPermission,
             buttonLabel = if (hasMicPermission) "권한 허용됨" else "마이크 권한 허용하기",
             onClick = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
@@ -173,6 +176,24 @@ fun KeyboardCustomizationCard() {
                 color = Color.White
             )
 
+            // 한손 모드 설정
+            val oneHandedLabels = listOf("전체 폭", "왼손 모드", "오른손 모드")
+            Text(
+                text = "자판 정렬: ${oneHandedLabels[settings.oneHandedMode]}",
+                fontSize = 13.sp,
+                color = Color(0xFFD0D4DC)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                oneHandedLabels.forEachIndexed { idx, label ->
+                    FilterChip(
+                        selected = settings.oneHandedMode == idx,
+                        onClick = { scope.launch { repo.updateOneHandedMode(idx) } },
+                        label = { Text(label, fontSize = 12.sp) }
+                    )
+                }
+            }
+
+            // 자판 높이 배율
             Text(
                 text = "자판 높이 배율: ${String.format("%.2f", settings.heightScale)}x",
                 fontSize = 13.sp,
@@ -184,6 +205,7 @@ fun KeyboardCustomizationCard() {
                 valueRange = 0.85f..1.25f
             )
 
+            // 플릭 드래그 거리
             Text(
                 text = "플릭 드래그 거리: ${settings.flickThresholdDp.toInt()}dp (낮을수록 민감)",
                 fontSize = 13.sp,
@@ -195,6 +217,7 @@ fun KeyboardCustomizationCard() {
                 valueRange = 14f..34f
             )
 
+            // 진동 세기
             val hapticLabels = listOf("끔", "약하게", "보통", "강하게")
             Text(
                 text = "진동 세기: ${hapticLabels[settings.hapticStrength]}",
@@ -229,6 +252,15 @@ fun KeyboardCustomizationCard() {
                 )
             }
 
+            HorizontalDivider(color = Color(0xFF2C303A))
+
+            Text(
+                text = "자주 쓰는 상용구 관리 (${settings.quickPhrases.size}/12)",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFFD0D4DC)
+            )
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -249,6 +281,35 @@ fun KeyboardCustomizationCard() {
                     }
                 ) {
                     Text("추가")
+                }
+            }
+
+            // 등록된 상용구 목록 및 개별 삭제 버튼
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                settings.quickPhrases.forEach { phrase ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF272B36), RoundedCornerShape(6.dp))
+                            .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
+                    ) {
+                        Text(
+                            text = phrase,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { scope.launch { repo.removeQuickPhrase(phrase) } },
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Text("삭제", color = Color(0xFFEF9A9A), fontSize = 11.sp)
+                        }
+                    }
                 }
             }
         }

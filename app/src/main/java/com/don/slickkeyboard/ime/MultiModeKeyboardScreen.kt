@@ -1,7 +1,10 @@
 package com.don.slickkeyboard.ime
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -17,11 +20,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.don.slickkeyboard.R
@@ -32,6 +37,7 @@ import com.don.slickkeyboard.util.ClipboardHistoryManager
 import com.don.slickkeyboard.util.HapticHelper
 import com.don.slickkeyboard.voice.ImeVoiceRecognizer
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun MultiModeKeyboardScreen(
@@ -42,6 +48,7 @@ fun MultiModeKeyboardScreen(
     onSwitchNextIme: () -> Unit,
     onHangulCharFlicked: (Char) -> Unit,
     onDirectTextCommit: (String) -> Unit,
+    onDeleteBeforeCursor: (Int) -> Unit,
     onFlushHangul: () -> Unit,
     onBackspace: () -> Unit,
     onSpace: () -> Unit,
@@ -49,6 +56,10 @@ fun MultiModeKeyboardScreen(
     onActionEnter: () -> Unit
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val scope = rememberCoroutineScope()
+
     val settingsRepo = remember { KeyboardSettingsRepository(context) }
     val settings by settingsRepo.settingsFlow.collectAsState(initial = KeyboardSettings())
 
@@ -64,9 +75,18 @@ fun MultiModeKeyboardScreen(
     var shiftState by remember(sessionKey) { mutableStateOf(ShiftState.OFF) }
     var symbolPage by remember { mutableIntStateOf(1) }
     var isCursorDragging by remember { mutableStateOf(false) }
+    var activeFlickKeyId by remember { mutableStateOf<Any?>(null) }
 
     var voiceState by remember { mutableStateOf<ImeVoiceRecognizer.VoiceState>(ImeVoiceRecognizer.VoiceState.Idle) }
     var partialPreview by remember { mutableStateOf("") }
+    var lastSpokenLength by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(lastSpokenLength) {
+        if (lastSpokenLength > 0) {
+            delay(6000L)
+            lastSpokenLength = 0
+        }
+    }
 
     val voiceRecognizer = remember {
         ImeVoiceRecognizer(
@@ -79,7 +99,9 @@ fun MultiModeKeyboardScreen(
             onFinalText = { final ->
                 partialPreview = ""
                 onFlushHangul()
-                onDirectTextCommit("$final ")
+                val committed = "$final "
+                onDirectTextCommit(committed)
+                lastSpokenLength = committed.length
             }
         )
     }
@@ -93,310 +115,439 @@ fun MultiModeKeyboardScreen(
         hapticHelper.tick(level)
     }
 
+    fun pauseVoiceIfListening() {
+        if (voiceState is ImeVoiceRecognizer.VoiceState.Listening) {
+            voiceRecognizer.stopListening()
+        }
+    }
+
     fun switchMode(target: KeyboardMode) {
         triggerHaptic()
+        pauseVoiceIfListening()
         onFlushHangul()
         currentMode = target
         if (target == KeyboardMode.SYMBOLS) symbolPage = 1
     }
 
-    val mainAreaHeight = (180f * settings.heightScale).dp
-    val rowKeyHeight = ((180f * settings.heightScale - 10f) / 3f).dp
+    val oneHanded = OneHandedMode.fromCode(settings.oneHandedMode)
+    val baseHeight = if (isLandscape) 132f else 182f
+    val mainAreaHeight = (baseHeight * settings.heightScale).dp
+    val rowKeyHeight = ((baseHeight * settings.heightScale - 10f) / 3f).dp
+    val bottomBarHeight = if (isLandscape) 38.dp else 44.dp
     val defaultToolbarTitle = stringResource(R.string.toolbar_title_default)
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFF1C1E24))
+            .background(Color(0xFF14161B))
             .navigationBarsPadding()
-            .padding(horizontal = 5.dp, vertical = 6.dp)
     ) {
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(40.dp)
-                .padding(bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(
-                onClick = {
-                    val next = if (currentMode == KeyboardMode.EMOJI) initialMode else KeyboardMode.EMOJI
-                    switchMode(next)
-                },
-                contentPadding = PaddingValues(horizontal = 6.dp),
-                modifier = Modifier.height(32.dp)
-            ) {
-                Text(
-                    text = if (currentMode == KeyboardMode.EMOJI) "⌨️" else "😊",
-                    fontSize = 15.sp
-                )
-            }
-
-            TextButton(
-                onClick = {
-                    val next = if (currentMode == KeyboardMode.CLIPBOARD) initialMode else KeyboardMode.CLIPBOARD
-                    switchMode(next)
-                },
-                contentPadding = PaddingValues(horizontal = 6.dp),
-                modifier = Modifier.height(32.dp)
-            ) {
-                Text(
-                    text = if (currentMode == KeyboardMode.CLIPBOARD) "⌨️" else "📋",
-                    fontSize = 15.sp
-                )
-            }
-
-            Text(
-                text = when {
-                    isCursorDragging -> "◀ 커서 이동 모드 ▶"
-                    voiceState is ImeVoiceRecognizer.VoiceState.Listening ->
-                        if (partialPreview.isNotEmpty()) "인식 중: $partialPreview" else "말씀하세요..."
-                    voiceState is ImeVoiceRecognizer.VoiceState.Error ->
-                        (voiceState as ImeVoiceRecognizer.VoiceState.Error).message
-                    else -> when (currentMode) {
-                        KeyboardMode.HANGUL_FLICK -> defaultToolbarTitle
-                        KeyboardMode.ENGLISH_QWERTY -> "English (QWERTY)"
-                        KeyboardMode.SYMBOLS -> "숫자 / 기호 ($symbolPage/2)"
-                        KeyboardMode.EMOJI -> "이모지"
-                        KeyboardMode.CLIPBOARD -> "클립보드 / 상용구"
+                .fillMaxWidth(if (!isLandscape && oneHanded != OneHandedMode.NONE) 0.84f else 1.0f)
+                .align(
+                    when {
+                        isLandscape || oneHanded == OneHandedMode.NONE -> Alignment.Center
+                        oneHanded == OneHandedMode.LEFT -> Alignment.CenterStart
+                        else -> Alignment.CenterEnd
                     }
-                },
-                color = when {
-                    isCursorDragging -> Color(0xFFFFD54F)
-                    voiceState is ImeVoiceRecognizer.VoiceState.Listening -> Color(0xFF64B5F6)
-                    else -> Color(0xFF9EA3AB)
-                },
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                )
+                .background(Color(0xFF1C1E24))
+                .padding(
+                    start = if (isLandscape) 24.dp else 5.dp,
+                    end = if (isLandscape) 24.dp else 5.dp,
+                    top = 6.dp,
+                    bottom = 5.dp
+                )
+        ) {
+            // 1. 상단 툴바: [이모지] [클립보드] [한손모드] [상태표시] [음성취소] [🎙 음성입력]
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 4.dp)
-            )
-
-            if (voiceState is ImeVoiceRecognizer.VoiceState.Listening) {
+                    .fillMaxWidth()
+                    .height(38.dp)
+                    .padding(bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 TextButton(
                     onClick = {
-                        triggerHaptic()
-                        onFlushHangul()
-                        onDirectTextCommit(". ")
+                        val next = if (currentMode == KeyboardMode.EMOJI) initialMode else KeyboardMode.EMOJI
+                        switchMode(next)
                     },
-                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                    modifier = Modifier.height(32.dp).widthIn(min = 32.dp)
+                ) {
+                    Text(
+                        text = if (currentMode == KeyboardMode.EMOJI) "⌨️" else "😊",
+                        fontSize = 15.sp
+                    )
+                }
+
+                TextButton(
+                    onClick = {
+                        val next = if (currentMode == KeyboardMode.CLIPBOARD) initialMode else KeyboardMode.CLIPBOARD
+                        switchMode(next)
+                    },
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                    modifier = Modifier.height(32.dp).widthIn(min = 32.dp)
+                ) {
+                    Text(
+                        text = if (currentMode == KeyboardMode.CLIPBOARD) "⌨️" else "📋",
+                        fontSize = 15.sp
+                    )
+                }
+
+                // 세로 모드에서만 한손 모드 순환 토글 (전체 -> 왼손 -> 오른손)
+                if (!isLandscape) {
+                    TextButton(
+                        onClick = {
+                            triggerHaptic()
+                            val nextCode = (settings.oneHandedMode + 1) % 3
+                            scope.launch { settingsRepo.updateOneHandedMode(nextCode) }
+                        },
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        modifier = Modifier.height(32.dp).widthIn(min = 34.dp)
+                    ) {
+                        Text(
+                            text = when (oneHanded) {
+                                OneHandedMode.NONE -> "↔"
+                                OneHandedMode.LEFT -> "◀손"
+                                OneHandedMode.RIGHT -> "손▶"
+                            },
+                            color = if (oneHanded != OneHandedMode.NONE) Color(0xFF90CAF9) else Color(0xFF9EA3AB),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                Text(
+                    text = when {
+                        isCursorDragging -> "◀ 커서 이동 ▶"
+                        voiceState is ImeVoiceRecognizer.VoiceState.Listening ->
+                            if (partialPreview.isNotEmpty()) "인식: $partialPreview" else "말씀하세요..."
+                        voiceState is ImeVoiceRecognizer.VoiceState.Error ->
+                            (voiceState as ImeVoiceRecognizer.VoiceState.Error).message
+                        else -> when (currentMode) {
+                            KeyboardMode.HANGUL_FLICK -> defaultToolbarTitle
+                            KeyboardMode.ENGLISH_QWERTY -> "QWERTY"
+                            KeyboardMode.SYMBOLS -> "기호 ($symbolPage/2)"
+                            KeyboardMode.EMOJI -> "이모지"
+                            KeyboardMode.CLIPBOARD -> "클립보드"
+                        }
+                    },
+                    color = when {
+                        isCursorDragging -> Color(0xFFFFD54F)
+                        voiceState is ImeVoiceRecognizer.VoiceState.Listening -> Color(0xFF64B5F6)
+                        else -> Color(0xFF9EA3AB)
+                    },
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp)
+                )
+
+                if (lastSpokenLength > 0) {
+                    TextButton(
+                        onClick = {
+                            triggerHaptic()
+                            onDeleteBeforeCursor(lastSpokenLength)
+                            lastSpokenLength = 0
+                        },
+                        contentPadding = PaddingValues(horizontal = 5.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Text(text = "↩취소", color = Color(0xFFFFAB91), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                if (voiceState is ImeVoiceRecognizer.VoiceState.Listening) {
+                    TextButton(
+                        onClick = {
+                            triggerHaptic()
+                            onFlushHangul()
+                            onDirectTextCommit(". ")
+                        },
+                        contentPadding = PaddingValues(horizontal = 5.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Text(text = "마침표", color = Color(0xFF90CAF9), fontSize = 11.sp)
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        triggerHaptic(2)
+                        if (voiceState is ImeVoiceRecognizer.VoiceState.Listening) {
+                            voiceRecognizer.stopListening()
+                        } else {
+                            onFlushHangul()
+                            voiceRecognizer.startListening(continuous = settings.continuousVoice)
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (voiceState is ImeVoiceRecognizer.VoiceState.Listening)
+                            Color(0xFFE53935) else Color(0xFF2E7D32)
+                    ),
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
                     modifier = Modifier.height(32.dp)
                 ) {
-                    Text(text = "마침표", color = Color(0xFF90CAF9), fontSize = 11.sp)
+                    Text(
+                        text = if (voiceState is ImeVoiceRecognizer.VoiceState.Listening) "⏹ 중지" else "🎙 음성",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
                 }
             }
 
-            Button(
-                onClick = {
-                    triggerHaptic(2)
-                    if (voiceState is ImeVoiceRecognizer.VoiceState.Listening) {
-                        voiceRecognizer.stopListening()
-                    } else {
-                        voiceRecognizer.startListening(continuous = settings.continuousVoice)
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (voiceState is ImeVoiceRecognizer.VoiceState.Listening)
-                        Color(0xFFE53935) else Color(0xFF2E7D32)
-                ),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                modifier = Modifier.height(32.dp)
+            // 2. 메인 키 영역
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(mainAreaHeight)
             ) {
-                Text(
-                    text = if (voiceState is ImeVoiceRecognizer.VoiceState.Listening) "⏹ 중지" else "🎙 음성입력",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(mainAreaHeight)
-        ) {
-            when (currentMode) {
-                KeyboardMode.HANGUL_FLICK -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        DingulKeyMap.rows.forEach { rowSpecs ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                rowSpecs.forEach { spec ->
-                                    FlickKeyButton(
-                                        spec = spec,
-                                        thresholdDp = settings.flickThresholdDp,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(rowKeyHeight),
-                                        onTrigger = { char ->
-                                            triggerHaptic()
-                                            onHangulCharFlicked(char)
-                                        }
-                                    )
+                when (currentMode) {
+                    KeyboardMode.HANGUL_FLICK -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            DingulKeyMap.rows.forEach { rowSpecs ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    rowSpecs.forEach { spec ->
+                                        FlickKeyButton(
+                                            spec = spec,
+                                            thresholdDp = settings.flickThresholdDp,
+                                            activeKeyId = activeFlickKeyId,
+                                            onKeyDown = { id ->
+                                                pauseVoiceIfListening()
+                                                activeFlickKeyId = id
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(rowKeyHeight),
+                                            onTrigger = { char ->
+                                                triggerHaptic()
+                                                lastSpokenLength = 0
+                                                onHangulCharFlicked(char)
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                KeyboardMode.ENGLISH_QWERTY -> {
-                    QwertySection(
-                        shiftState = shiftState,
-                        rowHeight = rowKeyHeight,
-                        onToggleShift = {
-                            triggerHaptic()
-                            shiftState = when (shiftState) {
-                                ShiftState.OFF -> ShiftState.ON
-                                ShiftState.ON -> ShiftState.CAPS_LOCK
-                                ShiftState.CAPS_LOCK -> ShiftState.OFF
+                    KeyboardMode.ENGLISH_QWERTY -> {
+                        QwertySection(
+                            shiftState = shiftState,
+                            rowHeight = rowKeyHeight,
+                            onToggleShift = {
+                                triggerHaptic()
+                                shiftState = when (shiftState) {
+                                    ShiftState.OFF -> ShiftState.ON
+                                    ShiftState.ON -> ShiftState.CAPS_LOCK
+                                    ShiftState.CAPS_LOCK -> ShiftState.OFF
+                                }
+                            },
+                            onKeyCommit = { text ->
+                                pauseVoiceIfListening()
+                                triggerHaptic()
+                                lastSpokenLength = 0
+                                onDirectTextCommit(text)
+                                if (shiftState == ShiftState.ON && text.firstOrNull()?.isLetter() == true) {
+                                    shiftState = ShiftState.OFF
+                                }
+                            },
+                            onBackspace = {
+                                pauseVoiceIfListening()
+                                triggerHaptic()
+                                onBackspace()
                             }
-                        },
-                        onKeyClick = { rawChar ->
-                            triggerHaptic()
-                            val out = if (shiftState != ShiftState.OFF) rawChar.uppercase() else rawChar
-                            onDirectTextCommit(out)
-                            if (shiftState == ShiftState.ON) shiftState = ShiftState.OFF
-                        },
-                        onBackspace = {
-                            triggerHaptic()
-                            onBackspace()
-                        }
-                    )
-                }
+                        )
+                    }
 
-                KeyboardMode.SYMBOLS -> {
-                    SymbolsSection(
-                        page = symbolPage,
-                        rowHeight = rowKeyHeight,
-                        onTogglePage = {
-                            triggerHaptic()
-                            symbolPage = if (symbolPage == 1) 2 else 1
-                        },
-                        onSymbolClick = { sym ->
-                            triggerHaptic()
-                            onDirectTextCommit(sym)
-                        },
-                        onBackspace = {
-                            triggerHaptic()
-                            onBackspace()
-                        }
-                    )
-                }
+                    KeyboardMode.SYMBOLS -> {
+                        SymbolsSection(
+                            page = symbolPage,
+                            rowHeight = rowKeyHeight,
+                            onTogglePage = {
+                                triggerHaptic()
+                                symbolPage = if (symbolPage == 1) 2 else 1
+                            },
+                            onSymbolClick = { sym ->
+                                pauseVoiceIfListening()
+                                triggerHaptic()
+                                lastSpokenLength = 0
+                                onDirectTextCommit(sym)
+                            },
+                            onBackspace = {
+                                pauseVoiceIfListening()
+                                triggerHaptic()
+                                onBackspace()
+                            }
+                        )
+                    }
 
-                KeyboardMode.EMOJI -> {
-                    EmojiSection(
-                        onEmojiClick = { emoji ->
-                            triggerHaptic()
-                            onDirectTextCommit(emoji)
-                        }
-                    )
-                }
+                    KeyboardMode.EMOJI -> {
+                        EmojiSection(
+                            onEmojiClick = { emoji ->
+                                pauseVoiceIfListening()
+                                triggerHaptic()
+                                lastSpokenLength = 0
+                                onDirectTextCommit(emoji)
+                            }
+                        )
+                    }
 
-                KeyboardMode.CLIPBOARD -> {
-                    ClipboardAndPhrasesSection(
-                        recentClips = clipboardManager.recentClips,
-                        quickPhrases = settings.quickPhrases,
-                        onSelectText = { text ->
-                            triggerHaptic()
-                            onFlushHangul()
-                            onDirectTextCommit(text)
-                        }
-                    )
+                    KeyboardMode.CLIPBOARD -> {
+                        ClipboardAndPhrasesSection(
+                            recentClips = clipboardManager.recentClips,
+                            quickPhrases = settings.quickPhrases,
+                            onSelectText = { text ->
+                                pauseVoiceIfListening()
+                                triggerHaptic()
+                                lastSpokenLength = 0
+                                onFlushHangul()
+                                onDirectTextCommit(text)
+                            }
+                        )
+                    }
                 }
             }
-        }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            ActionKeyButton(
-                label = if (currentMode == KeyboardMode.SYMBOLS) "가/A" else "!#1",
+            // 3. 공통 하단 제어 바 (영문 모드일 때는 스페이스 좌우에 , 와 . 키 자동 배치)
+            Row(
                 modifier = Modifier
-                    .weight(1.0f)
-                    .height(44.dp),
-                containerColor = if (currentMode == KeyboardMode.SYMBOLS) Color(0xFF455A64) else Color(0xFF323642),
-                onClick = {
-                    val next = if (currentMode == KeyboardMode.SYMBOLS) KeyboardMode.HANGUL_FLICK else KeyboardMode.SYMBOLS
-                    switchMode(next)
-                }
-            )
-
-            ActionKeyButton(
-                label = if (currentMode == KeyboardMode.ENGLISH_QWERTY) "한글" else "영문",
-                modifier = Modifier
-                    .weight(1.0f)
-                    .height(44.dp),
-                containerColor = Color(0xFF323642),
-                onClick = {
-                    val next = if (currentMode == KeyboardMode.ENGLISH_QWERTY) {
-                        KeyboardMode.HANGUL_FLICK
-                    } else {
-                        KeyboardMode.ENGLISH_QWERTY
-                    }
-                    switchMode(next)
-                }
-            )
-
-            if (canSwitchNextIme) {
+                    .fillMaxWidth()
+                    .padding(top = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 ActionKeyButton(
-                    label = "🌐",
+                    label = if (currentMode == KeyboardMode.SYMBOLS) "가/A" else "!#1",
                     modifier = Modifier
-                        .weight(0.85f)
-                        .height(44.dp),
+                        .weight(0.95f)
+                        .height(bottomBarHeight),
+                    containerColor = if (currentMode == KeyboardMode.SYMBOLS) Color(0xFF455A64) else Color(0xFF323642),
+                    onClick = {
+                        val next = if (currentMode == KeyboardMode.SYMBOLS) KeyboardMode.HANGUL_FLICK else KeyboardMode.SYMBOLS
+                        switchMode(next)
+                    }
+                )
+
+                ActionKeyButton(
+                    label = if (currentMode == KeyboardMode.ENGLISH_QWERTY) "한글" else "영문",
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .height(bottomBarHeight),
                     containerColor = Color(0xFF323642),
                     onClick = {
+                        val next = if (currentMode == KeyboardMode.ENGLISH_QWERTY) {
+                            KeyboardMode.HANGUL_FLICK
+                        } else {
+                            KeyboardMode.ENGLISH_QWERTY
+                        }
+                        switchMode(next)
+                    }
+                )
+
+                if (canSwitchNextIme) {
+                    ActionKeyButton(
+                        label = "🌐",
+                        modifier = Modifier
+                            .weight(0.8f)
+                            .height(bottomBarHeight),
+                        containerColor = Color(0xFF323642),
+                        onClick = {
+                            pauseVoiceIfListening()
+                            triggerHaptic()
+                            onFlushHangul()
+                            onSwitchNextIme()
+                        }
+                    )
+                }
+
+                if (currentMode == KeyboardMode.ENGLISH_QWERTY) {
+                    ActionKeyButton(
+                        label = ",",
+                        modifier = Modifier
+                            .weight(0.65f)
+                            .height(bottomBarHeight),
+                        containerColor = Color(0xFF2D3039),
+                        onClick = {
+                            pauseVoiceIfListening()
+                            triggerHaptic()
+                            onDirectTextCommit(",")
+                        }
+                    )
+                }
+
+                SpaceTrackpadButton(
+                    modifier = Modifier
+                        .weight(
+                            when {
+                                currentMode == KeyboardMode.ENGLISH_QWERTY -> 1.6f
+                                canSwitchNextIme -> 2.1f
+                                else -> 2.6f
+                            }
+                        )
+                        .height(bottomBarHeight),
+                    onSpaceTap = {
+                        pauseVoiceIfListening()
                         triggerHaptic()
-                        onFlushHangul()
-                        onSwitchNextIme()
+                        lastSpokenLength = 0
+                        onSpace()
+                    },
+                    onDragStateChanged = { isCursorDragging = it },
+                    onCursorStep = { step ->
+                        pauseVoiceIfListening()
+                        triggerHaptic()
+                        onMoveCursor(step)
+                    }
+                )
+
+                if (currentMode == KeyboardMode.ENGLISH_QWERTY) {
+                    ActionKeyButton(
+                        label = ".",
+                        modifier = Modifier
+                            .weight(0.65f)
+                            .height(bottomBarHeight),
+                        containerColor = Color(0xFF2D3039),
+                        onClick = {
+                            pauseVoiceIfListening()
+                            triggerHaptic()
+                            onDirectTextCommit(".")
+                        }
+                    )
+                }
+
+                RepeatableBackspaceButton(
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .height(bottomBarHeight),
+                    onBackspace = {
+                        pauseVoiceIfListening()
+                        triggerHaptic()
+                        onBackspace()
+                    }
+                )
+
+                val isSpecialAction = imeActionLabel != "↵"
+                ActionKeyButton(
+                    label = imeActionLabel,
+                    modifier = Modifier
+                        .weight(1.05f)
+                        .height(bottomBarHeight),
+                    containerColor = if (isSpecialAction) Color(0xFF1E88E5) else Color(0xFF3949AB),
+                    onClick = {
+                        pauseVoiceIfListening()
+                        triggerHaptic()
+                        onActionEnter()
                     }
                 )
             }
-
-            SpaceTrackpadButton(
-                modifier = Modifier
-                    .weight(if (canSwitchNextIme) 2.1f else 2.6f)
-                    .height(44.dp),
-                onSpaceTap = {
-                    triggerHaptic()
-                    onSpace()
-                },
-                onDragStateChanged = { isCursorDragging = it },
-                onCursorStep = { step ->
-                    triggerHaptic()
-                    onMoveCursor(step)
-                }
-            )
-
-            RepeatableBackspaceButton(
-                modifier = Modifier
-                    .weight(1.0f)
-                    .height(44.dp),
-                onBackspace = {
-                    triggerHaptic()
-                    onBackspace()
-                }
-            )
-
-            val isSpecialAction = imeActionLabel != "↵"
-            ActionKeyButton(
-                label = imeActionLabel,
-                modifier = Modifier
-                    .weight(1.1f)
-                    .height(44.dp),
-                containerColor = if (isSpecialAction) Color(0xFF1E88E5) else Color(0xFF3949AB),
-                onClick = {
-                    triggerHaptic()
-                    onActionEnter()
-                }
-            )
         }
     }
 }
@@ -460,10 +611,11 @@ private fun SpaceTrackpadButton(
             }
     ) {
         Text(
-            text = "◀  스페이스  ▶",
+            text = "◀ 스페이스 ▶",
             color = Color(0xFFD0D4DC),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
         )
     }
 }
@@ -515,9 +667,9 @@ private fun RepeatableBackspaceButton(
 @Composable
 private fun QwertySection(
     shiftState: ShiftState,
-    rowHeight: androidx.compose.ui.unit.Dp,
+    rowHeight: Dp,
     onToggleShift: () -> Unit,
-    onKeyClick: (String) -> Unit,
+    onKeyCommit: (String) -> Unit,
     onBackspace: () -> Unit
 ) {
     Column(
@@ -530,10 +682,18 @@ private fun QwertySection(
         ) {
             KeyboardLayouts.qwertyRows[0].forEach { ch ->
                 val display = if (shiftState != ShiftState.OFF) ch.uppercase() else ch
-                CharKeyCap(
+                val topNum = KeyboardLayouts.qwertyTopFlickNumbers[ch]
+                InstantKeyCap(
                     label = display,
+                    topHint = topNum,
                     modifier = Modifier.weight(1f).height(rowHeight),
-                    onClick = { onKeyClick(ch) }
+                    onCommit = { isUpFlick ->
+                        if (isUpFlick && topNum != null) {
+                            onKeyCommit(topNum)
+                        } else {
+                            onKeyCommit(display)
+                        }
+                    }
                 )
             }
         }
@@ -546,10 +706,10 @@ private fun QwertySection(
         ) {
             KeyboardLayouts.qwertyRows[1].forEach { ch ->
                 val display = if (shiftState != ShiftState.OFF) ch.uppercase() else ch
-                CharKeyCap(
+                InstantKeyCap(
                     label = display,
                     modifier = Modifier.weight(1f).height(rowHeight),
-                    onClick = { onKeyClick(ch) }
+                    onCommit = { onKeyCommit(display) }
                 )
             }
         }
@@ -571,10 +731,10 @@ private fun QwertySection(
 
             KeyboardLayouts.qwertyRows[2].forEach { ch ->
                 val display = if (shiftState != ShiftState.OFF) ch.uppercase() else ch
-                CharKeyCap(
+                InstantKeyCap(
                     label = display,
                     modifier = Modifier.weight(1f).height(rowHeight),
-                    onClick = { onKeyClick(ch) }
+                    onCommit = { onKeyCommit(display) }
                 )
             }
 
@@ -589,7 +749,7 @@ private fun QwertySection(
 @Composable
 private fun SymbolsSection(
     page: Int,
-    rowHeight: androidx.compose.ui.unit.Dp,
+    rowHeight: Dp,
     onTogglePage: () -> Unit,
     onSymbolClick: (String) -> Unit,
     onBackspace: () -> Unit
@@ -606,10 +766,10 @@ private fun SymbolsSection(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 row.forEach { sym ->
-                    CharKeyCap(
+                    InstantKeyCap(
                         label = sym,
                         modifier = Modifier.weight(1f).height(rowHeight),
-                        onClick = { onSymbolClick(sym) }
+                        onCommit = { onSymbolClick(sym) }
                     )
                 }
             }
@@ -627,10 +787,10 @@ private fun SymbolsSection(
             )
 
             rows[2].forEach { sym ->
-                CharKeyCap(
+                InstantKeyCap(
                     label = sym,
                     modifier = Modifier.weight(1f).height(rowHeight),
-                    onClick = { onSymbolClick(sym) }
+                    onCommit = { onSymbolClick(sym) }
                 )
             }
 
@@ -745,22 +905,66 @@ private fun ClipItemRow(
 }
 
 @Composable
-private fun CharKeyCap(
+private fun InstantKeyCap(
     label: String,
+    topHint: String? = null,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onCommit: (isUpFlick: Boolean) -> Unit
 ) {
+    val density = LocalDensity.current
+    val upFlickThresholdPx = with(density) { 20.dp.toPx() }
+    var isPressed by remember { mutableStateOf(false) }
+    var isUpFlick by remember { mutableStateOf(false) }
+
     Box(
-        contentAlignment = Alignment.Center,
         modifier = modifier
-            .background(Color(0xFF2D3039), RoundedCornerShape(6.dp))
-            .clickable(onClick = onClick)
+            .background(
+                if (isPressed) Color(0xFF4A5568) else Color(0xFF2D3039),
+                RoundedCornerShape(6.dp)
+            )
+            .pointerInput(label, topHint) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val startY = down.position.y
+                    isPressed = true
+                    isUpFlick = false
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (change.pressed) {
+                            change.consume()
+                            if (topHint != null) {
+                                isUpFlick = (startY - change.position.y) > upFlickThresholdPx
+                            }
+                        } else {
+                            change.consume()
+                            break
+                        }
+                    }
+
+                    onCommit(isUpFlick)
+                    isPressed = false
+                    isUpFlick = false
+                }
+            }
+            .padding(2.dp)
     ) {
+        if (topHint != null) {
+            Text(
+                text = topHint,
+                color = if (isPressed && isUpFlick) Color.Yellow else Color(0xFF90CAF9),
+                fontSize = 9.sp,
+                modifier = Modifier.align(Alignment.TopEnd).padding(end = 2.dp)
+            )
+        }
         Text(
-            text = label,
+            text = if (isPressed && isUpFlick && topHint != null) topHint else label,
             color = Color.White,
             fontSize = 18.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.align(Alignment.Center)
         )
     }
 }

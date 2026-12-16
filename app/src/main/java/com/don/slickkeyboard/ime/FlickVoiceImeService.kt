@@ -102,6 +102,12 @@ class FlickVoiceImeService : InputMethodService(), LifecycleOwner, SavedStateReg
                     onDirectTextCommit = { text ->
                         currentInputConnection?.commitText(text, 1)
                     },
+                    onDeleteBeforeCursor = { count ->
+                        automata.flush(currentInputConnection)
+                        if (count > 0) {
+                            currentInputConnection?.deleteSurroundingText(count, 0)
+                        }
+                    },
                     onFlushHangul = {
                         automata.flush(currentInputConnection)
                     },

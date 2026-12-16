@@ -16,7 +16,7 @@ data class KeySpec(
     val downLeft: Char? = null,
     val downRight: Char? = null,
     val isVowel: Boolean = false,
-    val centerLabel: String? = null // 우측 모음키처럼 중앙에 복수 기호 표시용
+    val centerLabel: String? = null
 ) {
     fun resolve(dir: FlickDirection): Char = when (dir) {
         FlickDirection.CENTER -> center
@@ -32,16 +32,10 @@ data class KeySpec(
 }
 
 object DingulKeyMap {
-    /**
-     * 실제 딩굴 한글 키보드 표준 3행 x 4열 배열
-     * - 좌측 3x3 (9키): 자음 (탭=기본자음, 위=된소리, 오른쪽=거센소리, 아래=숫자)
-     * - 우측 3x1 (3키): 모음 방향키 (획 방향과 동일한 직관적 플릭)
-     */
     val rows: List<List<KeySpec>> = listOf(
-        // 1행: ㄱ(ㄲ,ㅋ), ㄴ, ㄷ(ㄸ,ㅌ) + 모음 [ㅓ ← · → ㅏ] (위쪽 대각선 ㅕ, ㅑ)
         listOf(
             KeySpec(center = 'ㄱ', up = 'ㄲ', right = 'ㅋ', down = '1'),
-            KeySpec(center = 'ㄴ', down = '2', right = 'ㄹ'), // ㄴ 키에서 우측 플릭 시 ㄹ 보조
+            KeySpec(center = 'ㄴ', down = '2', right = '-', left = '@'),
             KeySpec(center = 'ㄷ', up = 'ㄸ', right = 'ㅌ', down = '3'),
             KeySpec(
                 center = 'ㅏ',
@@ -56,10 +50,9 @@ object DingulKeyMap {
                 centerLabel = "ㅓ·ㅏ"
             )
         ),
-        // 2행: ㄹ, ㅁ, ㅂ(ㅃ,ㅍ) + 모음 [↑ ㅗ / ↓ ㅜ] (좌=ㅛ, 우=ㅠ)
         listOf(
-            KeySpec(center = 'ㄹ', down = '4'),
-            KeySpec(center = 'ㅁ', down = '5'),
+            KeySpec(center = 'ㄹ', down = '4', right = '/'),
+            KeySpec(center = 'ㅁ', down = '5', right = '!'),
             KeySpec(center = 'ㅂ', up = 'ㅃ', right = 'ㅍ', down = '6'),
             KeySpec(
                 center = 'ㅗ',
@@ -73,7 +66,6 @@ object DingulKeyMap {
                 centerLabel = "ㅗ·ㅜ"
             )
         ),
-        // 3행: ㅅ(ㅆ), ㅇ(ㅎ), ㅈ(ㅉ,ㅊ) + 모음 [← ㅡ / → ㅣ]
         listOf(
             KeySpec(center = 'ㅅ', up = 'ㅆ', down = '7', left = ','),
             KeySpec(center = 'ㅇ', right = 'ㅎ', down = '8', left = '.'),

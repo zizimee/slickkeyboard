@@ -27,7 +27,6 @@ class HangulAutomata {
 
         private val SPLIT_JONGSUNG = DOUBLE_JONGSUNG.entries.associate { (k, v) -> v to k }
 
-        // 딩굴 표준 모음 연속 입력 결합 규칙 (ㅣ 추가 시 ㅐ/ㅔ/ㅒ/ㅖ/ㅙ/ㅞ/ㅚ/ㅟ/ㅢ 자동 변환)
         private val DOUBLE_JUNGSUNG = mapOf(
             ('ㅏ' to 'ㅣ') to 'ㅐ',
             ('ㅑ' to 'ㅣ') to 'ㅒ',
@@ -44,7 +43,6 @@ class HangulAutomata {
             ('ㅡ' to 'ㅣ') to 'ㅢ'
         )
 
-        // 백스페이스 시 복모음 분해 규칙
         private val SPLIT_JUNGSUNG = mapOf(
             'ㅐ' to 'ㅏ',
             'ㅒ' to 'ㅑ',
